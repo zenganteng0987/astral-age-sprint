@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""Astral Age - original 80s New Age space-magic pilot, drawn frame by frame.
+
+Usage: python3 make_video.py [A|B] [output.mp4]
+Variant A: indigo / magenta / cyan.  Variant B: teal / gold / deep purple,
+larger lead character.  Everything (art + synth pad) is generated here.
+"""
+import math, os, random, subprocess, sys, wave
+from array import array
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+W, H, FPS, DUR = 720, 1280, 12, 40
+PALETTES = {
+    "A": dict(sky1=(10, 6, 48), sky2=(58, 10, 92), neb1=(255, 43, 214),
+              neb2=(0, 229, 255), neb3=(124, 58, 237), gold=(255, 205, 84),
+              cloak=(76, 29, 149), cloak2=(13, 148, 136), accent=(0, 229, 255),
+              pink=(255, 92, 168), ground=(16, 8, 44), char=1.08),
+    "B": dict(sky1=(2, 32, 40), sky2=(38, 8, 66), neb1=(20, 220, 190),
+              neb2=(255, 190, 60), neb3=(112, 40, 180), gold=(255, 214, 110),
+              cloak=(13, 110, 110), cloak2=(88, 28, 135), accent=(255, 214, 110),
+              pink=(64, 224, 208), ground=(4, 26, 34), char=1.28),
+}
+FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+
+def font(size):
+    for p in FONT_PATHS:
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default(size=size)
+
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+def gradient(pal, w=W + 80, h=H + 140):
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / h
+        c = lerp(pal["sky1"], pal["sky2"], min(1, t * 1.6)) if t < 0.62 \
+            else lerp(pal["sky2"], pal["ground"], (t - 0.62) / 0.38)
+        d.line([(0, y), (w, y)], fill=c)
+    return img
+
+def nebula(img, pal, seed, blobs=26):
+    rng = random.Random(seed)
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cols = [pal["neb1"], pal["neb2"], pal["neb3"]]
+    for i in range(blobs):
+        cx, cy = rng.uniform(0, img.width), rng.uniform(0, img.height * 0.78)
+        r = rng.uniform(70, 300)
+        c = cols[i % 3]
+        d.ellipse([cx - r, cy - r * 0.55, cx + r, cy + r * 0.55],
+                  fill=c + (rng.randint(28, 62),))
+    img.paste(Image.alpha_composite(img.convert("RGBA"),
+              layer.filter(ImageFilter.GaussianBlur(55))).convert("RGB"), (0, 0))
+    return img
+
+def stars(d, seed, n=260, w=W + 80, h=int(H * 0.85), t=0.0):
+    rng = random.Random(seed)
+    for _ in range(n):
+        x, y = rng.uniform(0, w), rng.uniform(0, h)
+        r = rng.choice([1, 1, 1.6, 2.4, 3.2])
+        tw = 0.65 + 0.35 * math.sin(t * 3 + rng.uniform(0, 6.28))
+        v = int(rng.randint(150, 255) * tw)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(v, v, min(255, v + 20)))
+        if r > 3:
+            d.line([(x - 9, y), (x + 9, y)], fill=(v, v, 255), width=1)
+            d.line([(x, y - 9), (x, y + 9)], fill=(v, v, 255), width=1)
+
+def glow(img, cx, cy, r, color, alpha=110):
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r],
+                                  fill=color + (alpha,))
+    base = img.convert("RGBA")
+    img.paste(Image.alpha_composite(base, layer.filter(
+        ImageFilter.GaussianBlur(r * 0.45))).convert("RGB"), (0, 0))
+
+def grid_horizon(d, pal, horizon=1010):
+    for i in range(-10, 11):
+        d.line([(W / 2 + i * 34, horizon), (W / 2 + i * 150, H)],
+               fill=pal["accent"], width=2)
+    for i in range(7):
+        y = horizon + (i * i) * 6 + i * 8
+        if y < H:
+            d.line([(0, y), (W, y)], fill=pal["pink"], width=2)
+    d.line([(0, horizon), (W, horizon)], fill=pal["gold"], width=3)
+
+def chrome_text(img, text, cy, size, pal):
+    f = font(size)
+    mask = Image.new("L", (W, size * 2), 0)
+    md = ImageDraw.Draw(mask)
+    box = md.textbbox((0, 0), text, font=f, stroke_width=3)
+    tw = box[2] - box[0]
+    md.text(((W - tw) / 2 - box[0], size * 0.35), text, font=f, fill=255,
+            stroke_width=3, stroke_fill=255)
+    grad = Image.new("RGB", mask.size)
+    gd = ImageDraw.Draw(grad)
+    stops = [(255, 255, 255), pal["accent"], (30, 20, 90), pal["pink"],
+             pal["gold"], (255, 255, 255)]
+    for y in range(mask.height):
+        t = y / mask.height * (len(stops) - 1)
+        i = min(len(stops) - 2, int(t))
+        gd.line([(0, y), (W, y)], fill=lerp(stops[i], stops[i + 1], t - i))
+    # dark outline pass, then chrome fill
+    shadow = Image.new("RGB", mask.size, (8, 2, 30))
+    img.paste(shadow, (0, int(cy - size * 0.35) + 6), mask)
+    img.paste(grad, (0, int(cy - size * 0.35)), mask)
+
+def centred(d, text, cy, size, fill, spacing=0):
+    f = font(size)
+    box = d.textbbox((0, 0), text, font=f)
+    d.text(((W - (box[2] - box[0])) / 2 - box[0], cy), text, font=f, fill=fill)
+
+def gate(img, pal, cx=430, cy=560, r=300):
+    glow(img, cx, cy, r * 1.05, pal["neb2"], 80)
+    d = ImageDraw.Draw(img)
+    for rr, col, wd in [(r, pal["gold"], 14), (r - 34, pal["accent"], 6),
+                        (r - 62, pal["pink"], 4)]:
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=col, width=wd)
+    for i in range(24):  # rune ticks on the ring
+        a = i * math.pi / 12
+        x1, y1 = cx + math.cos(a) * (r - 50), cy + math.sin(a) * (r - 50)
+        x2, y2 = cx + math.cos(a) * (r - 18), cy + math.sin(a) * (r - 18)
+        d.line([(x1, y1), (x2, y2)], fill=(255, 255, 255), width=5)
+    for sx in (cx - r - 46, cx + r + 46):  # pillars
+        d.polygon([(sx - 34, cy + r + 190), (sx - 20, cy - 40),
+                   (sx + 20, cy - 40), (sx + 34, cy + r + 190)],
+                  fill=(24, 14, 58), outline=pal["gold"])
+        d.polygon([(sx, cy - 150), (sx - 30, cy - 40), (sx + 30, cy - 40)],
+                  fill=pal["accent"])
+
+def traveller(img, pal, cx, base, h, t=0.0, flip=1):
+    """Hooded star-traveller: big cloak, glowing eyes, crystal staff."""
+    bob = math.sin(t * 2.2) * 6
+    top = base - h + bob
+    d = ImageDraw.Draw(img, "RGBA")
+    glow(img, cx + flip * h * 0.34, top + h * 0.16, h * 0.20, pal["accent"], 120)
+    d = ImageDraw.Draw(img, "RGBA")
+    w2 = h * 0.34
+    # flowing scarf
+    wave = math.sin(t * 3) * h * 0.03
+    d.polygon([(cx, top + h * 0.26), (cx - flip * w2 * 1.75, top + h * 0.30 + wave),
+               (cx - flip * w2 * 1.95, top + h * 0.42 + wave),
+               (cx - flip * w2 * 1.15, top + h * 0.44 + wave),
+               (cx, top + h * 0.40)], fill=pal["pink"] + (235,))
+    # cloak
+    d.polygon([(cx, top + h * 0.10), (cx - w2 * 0.72, top + h * 0.42),
+               (cx - w2, base + bob), (cx - w2 * 0.3, base - h * 0.03 + bob),
+               (cx + w2 * 0.35, base + bob), (cx + w2 * 0.95, base - h * 0.02 + bob),
+               (cx + w2 * 0.66, top + h * 0.40)], fill=pal["cloak"] + (255,))
+    d.polygon([(cx, top + h * 0.10), (cx + w2 * 0.66, top + h * 0.40),
+               (cx + w2 * 0.95, base - h * 0.02 + bob), (cx + w2 * 0.30, base + bob)],
+              fill=pal["cloak2"] + (200,))
+    # cloak stars + gold trim
+    rng = random.Random(7)
+    for _ in range(26):
+        x = cx + rng.uniform(-w2 * 0.8, w2 * 0.8)
+        y = top + rng.uniform(h * 0.45, h * 0.95)
+        r = rng.uniform(2, 5)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=pal["gold"] + (255,))
+    d.line([(cx - w2, base + bob), (cx + w2 * 0.95, base - h * 0.02 + bob)],
+           fill=pal["gold"], width=max(3, int(h * 0.012)))
+    # hood + shadow face + eyes
+    hr = h * 0.185
+    d.polygon([(cx - hr * 0.9, top + hr * 0.7), (cx + hr * 0.35, top - hr * 0.55),
+               (cx + hr * 0.95, top + hr * 0.7)], fill=pal["cloak2"] + (255,))
+    d.ellipse([cx - hr, top, cx + hr, top + hr * 2.15], fill=pal["cloak2"] + (255,),
+              outline=pal["gold"], width=max(3, int(h * 0.01)))
+    d.ellipse([cx - hr * 0.68, top + hr * 0.34, cx + hr * 0.68, top + hr * 1.72],
+              fill=(8, 4, 26, 255))
+    for ex in (-0.30, 0.30):
+        ey = top + hr * 1.0
+        d.ellipse([cx + ex * hr - hr * 0.11, ey - hr * 0.07,
+                   cx + ex * hr + hr * 0.11, ey + hr * 0.07],
+                  fill=pal["accent"] + (255,))
+    # gold crescent pendant below the shadow face
+    py = top + hr * 2.05
+    d.pieslice([cx - hr * 0.34, py, cx + hr * 0.34, py + hr * 0.68], 300, 240,
+               fill=pal["gold"] + (255,))
+    # staff + crystal
+    sx = cx + flip * w2 * 1.02
+    d.line([(sx, base + bob), (sx - flip * h * 0.05, top + h * 0.10)],
+           fill=(120, 72, 30), width=max(5, int(h * 0.018)))
+    kx, ky, kr = sx - flip * h * 0.05, top + h * 0.07, h * 0.085
+    d.polygon([(kx, ky - kr * 1.5), (kx + kr, ky), (kx, ky + kr * 1.5),
+               (kx - kr, ky)], fill=pal["accent"] + (255,), outline=(255, 255, 255))
+    d.polygon([(kx, ky - kr * 1.5), (kx + kr, ky), (kx, ky)],
+              fill=(255, 255, 255, 220))
+
+def deer(img, pal, cx, base, h, t=0.0):
+    """Cosmic guardian stag with galaxy antlers."""
+    d = ImageDraw.Draw(img, "RGBA")
+    col = (10, 60, 72, 255) if pal["char"] > 1 else (28, 16, 74, 255)
+    body_y = base - h * 0.52
+    for lx in (-0.30, -0.18, 0.20, 0.32):  # legs
+        d.line([(cx + lx * h, body_y), (cx + lx * h * 1.08, base)],
+               fill=col, width=int(h * 0.055))
+    d.ellipse([cx - h * 0.42, body_y - h * 0.20, cx + h * 0.42, body_y + h * 0.18],
+              fill=col, outline=pal["accent"], width=4)
+    rng = random.Random(11)  # starfield coat
+    for _ in range(70):
+        x, y = cx + rng.uniform(-0.38, 0.38) * h, body_y + rng.uniform(-0.16, 0.14) * h
+        r = rng.uniform(1.5, 4.5)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, 230))
+    hx, hy = cx + h * 0.46, body_y - h * 0.42  # neck + head
+    d.line([(cx + h * 0.30, body_y - h * 0.08), (hx, hy + h * 0.10)],
+           fill=col, width=int(h * 0.13))
+    d.polygon([(hx - h * 0.10, hy - h * 0.08), (hx + h * 0.20, hy + h * 0.02),
+               (hx + h * 0.16, hy + h * 0.13), (hx - h * 0.06, hy + h * 0.14)],
+              fill=col, outline=pal["gold"])
+    d.ellipse([hx + h * 0.02, hy, hx + h * 0.07, hy + h * 0.05],
+              fill=pal["gold"] + (255,))
+    for sgn in (-1, 1):  # branching antlers holding stars
+        bx, by = hx - h * 0.02, hy - h * 0.06
+        for k in range(4):
+            a = -math.pi / 2 + sgn * (0.25 + k * 0.28)
+            ex, ey = bx + math.cos(a) * h * 0.34, by + math.sin(a) * h * 0.34
+            d.line([(bx, by), (ex, ey)], fill=pal["gold"], width=max(3, int(h * 0.014)))
+            for j in (0.45, 0.75):
+                mx, my = bx + (ex - bx) * j, by + (ey - by) * j
+                d.line([(mx, my), (mx + sgn * h * 0.10, my - h * 0.12)],
+                       fill=pal["gold"], width=max(2, int(h * 0.009)))
+            r = h * 0.022
+            d.ellipse([ex - r, ey - r, ex + r, ey + r], fill=pal["pink"] + (255,))
+
+def background(scene, pal):
+    img = nebula(gradient(pal), pal, seed=100 + scene)
+    d = ImageDraw.Draw(img, "RGBA")
+    stars(d, 200 + scene)
+    ox, oy = 40, 70  # crop margin; scene art in final-frame coords + offset
+    def shift(fn, *a, **k):
+        fn(*a, **k)
+    if scene in (0, 7):
+        pass  # gate drawn per-frame (pulse) on cropped frame
+    elif scene == 1:  # crystal comet ship
+        glow(img, 400 + ox, 520 + oy, 260, pal["neb1"], 90)
+        d = ImageDraw.Draw(img, "RGBA")
+        for i in range(9):  # comet tail
+            y = 560 + oy + i * 26
+            d.line([(40 + ox, y + 190), (330 + ox, 540 + oy + i * 8)],
+                   fill=(pal["accent"] if i % 2 else pal["pink"]) + (200 - i * 16,),
+                   width=10 - i)
+    elif scene == 2:  # ringed planet
+        glow(img, 360 + ox, 470 + oy, 330, pal["neb3"], 90)
+        d = ImageDraw.Draw(img, "RGBA")
+        cx, cy, r = 360 + ox, 470 + oy, 215
+        for i in range(16):
+            yy = cy - r + i * (2 * r / 15)
+            half = math.sqrt(max(0, r * r - (yy - cy) ** 2))
+            c = lerp(pal["neb3"], pal["pink"], i / 15) if i % 2 else \
+                lerp(pal["accent"], pal["gold"], i / 15)
+            d.line([(cx - half, yy), (cx + half, yy)], fill=c + (255,), width=int(2 * r / 15) + 2)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255), width=3)
+        for rr, col in [(330, pal["gold"]), (385, pal["accent"]), (440, pal["pink"])]:
+            d.arc([cx - rr, cy - rr * 0.30, cx + rr, cy + rr * 0.30], 0, 360,
+                  fill=col + (255,), width=9)
+    elif scene == 5:  # portal storm swirl
+        glow(img, 360 + ox, 560 + oy, 340, pal["neb1"], 100)
+        d = ImageDraw.Draw(img, "RGBA")
+        for k in range(46):
+            a0 = k * 0.42
+            r0 = 30 + k * 7.5
+            pts = [(360 + ox + math.cos(a0 + j * 0.09) * (r0 + j * 3),
+                    560 + oy + math.sin(a0 + j * 0.09) * (r0 + j * 3) * 1.25)
+                   for j in range(9)]
+            d.line(pts, fill=[pal["accent"], pal["pink"], pal["gold"]][k % 3] + (230,),
+                   width=6)
+    return img
+
+def scene_frame(scene, p, t, pal, bgs):
+    """p = progress 0..1 inside the 5-second scene."""
+    bg = bgs[scene]
+    zoom = 1.0 + 0.05 * p
+    cw, ch = int(W / zoom), int(H / zoom)
+    x0 = int((bg.width - cw) / 2 + math.sin(p * math.pi) * 18)
+    y0 = int((bg.height - ch) / 2 - p * 26)
+    img = bg.crop((x0, y0, x0 + cw, y0 + ch)).resize((W, H), Image.LANCZOS)
+    d = ImageDraw.Draw(img, "RGBA")
+    stars(d, 900 + scene, n=70, w=W, h=int(H * 0.8), t=t)
+    cs = pal["char"]
+    if scene == 0:
+        gate(img, pal, cx=440, cy=520, r=285)
+        grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1030)
+        traveller(img, pal, 215, 1210, int(640 * cs), t)
+        chrome_text(img, "ASTRAL AGE", 96, 80, pal)
+        centred(ImageDraw.Draw(img), "ONE MINUTE OF STAR MAGIC",
+                196, 30, (255, 255, 255))
+    elif scene == 1:
+        sx = 120 + p * 430
+        sy = 620 - p * 190 + math.sin(t * 2) * 14
+        glow(img, sx, sy, 190, pal["accent"], 110)
+        d = ImageDraw.Draw(img, "RGBA")
+        for i in range(7):  # speed streaks
+            y = 300 + i * 130
+            d.line([(sx - 330, y), (sx - 90, y - 40)], fill=pal["pink"] + (170,), width=5)
+        # crystal ship: faceted diamond hull + sails
+        d.polygon([(sx + 190, sy), (sx + 30, sy - 95), (sx - 150, sy - 40),
+                   (sx - 60, sy + 85), (sx + 80, sy + 70)],
+                  fill=pal["accent"] + (255,), outline=(255, 255, 255))
+        d.polygon([(sx + 190, sy), (sx + 30, sy - 95), (sx + 10, sy + 10)],
+                  fill=(255, 255, 255, 225))
+        d.polygon([(sx - 20, sy - 80), (sx - 30, sy - 300), (sx + 95, sy - 95)],
+                  fill=pal["pink"] + (235,), outline=pal["gold"])
+        d.polygon([(sx - 70, sy + 60), (sx - 120, sy + 240), (sx + 30, sy + 75)],
+                  fill=pal["neb3"] + (235,), outline=pal["gold"])
+        d.ellipse([sx + 55, sy - 38, sx + 115, sy + 22], fill=pal["gold"] + (255,),
+                  outline=(255, 255, 255), width=4)
+        centred(d, "THE CRYSTAL COMET", 1080, 44, (255, 255, 255))
+    elif scene == 2:
+        # floating temple islands
+        for cx, cy, s in [(180, 900, 1.0), (520, 1010, 1.35), (610, 820, 0.7)]:
+            bob = math.sin(t * 1.6 + cx) * 10
+            d.polygon([(cx - 130 * s, cy + bob), (cx + 130 * s, cy + bob),
+                       (cx + 40 * s, cy + 130 * s + bob), (cx - 40 * s, cy + 130 * s + bob)],
+                      fill=(30, 18, 70, 255), outline=pal["accent"])
+            for k in range(-2, 3):
+                px = cx + k * 44 * s
+                d.rectangle([px - 9 * s, cy - 120 * s + bob, px + 9 * s, cy + bob],
+                            fill=(240, 230, 255, 255))
+            d.polygon([(cx - 135 * s, cy - 120 * s + bob), (cx + 135 * s, cy - 120 * s + bob),
+                       (cx, cy - 205 * s + bob)], fill=pal["gold"] + (255,))
+            glow(img, cx, cy - 150 * s + bob, 60 * s, pal["pink"], 90)
+            d = ImageDraw.Draw(img, "RGBA")
+        centred(d, "TEMPLES OF THE RING", 150, 42, (255, 255, 255))
+    elif scene == 3:
+        glow(img, 470, 560, 300, pal["neb2"], 80)
+        grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1060)
+        deer(img, pal, 365, 1060, 500, t)
+        traveller(img, pal, 138, 1180, int(500 * cs), t)
+        centred(ImageDraw.Draw(img), "THE STAR GUARDIAN", 130, 46, (255, 255, 255))
+    elif scene == 4:
+        cx, cy = 360, 700
+        glow(img, cx, cy, 330, pal["neb1"], 95)
+        d = ImageDraw.Draw(img, "RGBA")
+        for rr, col, wd in [(335, pal["gold"], 10), (285, pal["accent"], 6),
+                            (235, pal["pink"], 5)]:
+            d.ellipse([cx - rr, cy - rr * 0.42, cx + rr, cy + rr * 0.42],
+                      outline=col + (255,), width=wd)
+        for i in range(18):  # rotating runes
+            a = i * math.pi / 9 + t * 0.7
+            x, y = cx + math.cos(a) * 276, cy + math.sin(a) * 276 * 0.42
+            d.line([(x - 12, y - 16), (x + 12, y + 16)], fill=(255, 255, 255), width=5)
+            d.line([(x + 12, y - 16), (x - 12, y + 16)], fill=pal["gold"], width=4)
+        for i in range(9):  # light pillars
+            x = 90 + i * 68
+            hgt = 260 + 130 * math.sin(t * 3 + i * 1.3) ** 2
+            d.line([(x, cy), (x, cy - hgt)], fill=pal["accent"] + (190,), width=7)
+        traveller(img, pal, cx, 1010, int(560 * cs), t)
+        centred(ImageDraw.Draw(img), "THE RUNE RITUAL", 130, 48, (255, 255, 255))
+    elif scene == 5:
+        d = ImageDraw.Draw(img, "RGBA")
+        for i in range(26):  # storm shards
+            rng = random.Random(i * 31 + int(t * 2))
+            x, y = rng.uniform(0, W), rng.uniform(120, 1050)
+            s = rng.uniform(12, 42)
+            d.polygon([(x, y - s), (x + s * 0.5, y), (x, y + s), (x - s * 0.5, y)],
+                      fill=[pal["accent"], pal["pink"], pal["gold"]][i % 3] + (235,))
+        traveller(img, pal, 360, 1240, int(500 * cs), t)
+        centred(ImageDraw.Draw(img), "THE PORTAL STORM", 120, 48, (255, 255, 255))
+    elif scene == 6:
+        gate(img, pal, cx=360, cy=330, r=215)
+        d = ImageDraw.Draw(img, "RGBA")
+        for i in range(9):  # stairs of light
+            y = 1180 - i * 82
+            wdt = 560 - i * 42
+            d.rectangle([(W - wdt) / 2, y, (W + wdt) / 2, y + 26],
+                        fill=pal["gold"] + (255,) if i % 2 else pal["accent"] + (255,))
+        traveller(img, pal, 360, 965 - p * 110, int(480 * cs), t)
+        centred(ImageDraw.Draw(img), "THE STAIR OF LIGHT", 90, 44, (255, 255, 255))
+    else:
+        gate(img, pal, cx=360, cy=560, r=300)
+        grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1050)
+        traveller(img, pal, 360, 1120, int(600 * cs), t)
+        chrome_text(img, "ASTRAL AGE", 120, 82, pal)
+        centred(ImageDraw.Draw(img), "E P I S O D E   O N E", 1120, 40, pal["gold"])
+    return img
+
+def frame_at(t, pal, bgs):
+    scene = min(7, int(t // 5))
+    p = (t - scene * 5) / 5
+    img = scene_frame(scene, p, t, pal, bgs)
+    if p > 0.92 and scene < 7:  # crossfade into next shot
+        nxt = scene_frame(scene + 1, 0.0, t, pal, bgs)
+        img = Image.blend(img, nxt, (p - 0.92) / 0.08)
+    return img
+
+def write_audio(path):
+    """Original New Age pad + arpeggio, synthesised sine partials."""
+    sr = 22050
+    chords = [[220.0, 261.63, 329.63], [174.61, 220.0, 261.63],
+              [196.0, 246.94, 293.66], [164.81, 220.0, 329.63]]
+    samples = array("h")
+    for n in range(sr * DUR):
+        t = n / sr
+        chord = chords[int(t // 5) % 4]
+        v = sum(math.sin(2 * math.pi * f * t) * 0.16 +
+                math.sin(2 * math.pi * f * 2 * t) * 0.05 for f in chord)
+        step = int(t * 2) % 6
+        arp_f = chord[step % 3] * (2 if step >= 3 else 1) * 2
+        env = math.exp(-((t * 2) % 1) * 3.5)
+        v += math.sin(2 * math.pi * arp_f * t) * 0.14 * env
+        v *= min(1.0, t / 1.5, (DUR - t) / 2.0)
+        samples.append(int(max(-1, min(1, v)) * 26000))
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes(samples.tobytes())
+
+def main():
+    variant = (sys.argv[1] if len(sys.argv) > 1 else "A").upper()
+    out = sys.argv[2] if len(sys.argv) > 2 else "video.mp4"
+    pal = PALETTES[variant]
+    bgs = [background(s, pal) for s in range(8)]
+    audio = out + ".wav"
+    write_audio(audio)
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", audio,
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
+           "-preset", "medium", "-c:a", "aac", "-b:a", "128k",
+           "-shortest", out]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    for i in range(FPS * DUR):
+        proc.stdin.write(frame_at(i / FPS, pal, bgs).tobytes())
+    proc.stdin.close(); proc.wait()
+    os.remove(audio)
+    print(out)
+
+if __name__ == "__main__":
+    main()
