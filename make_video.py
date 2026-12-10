@@ -148,7 +148,11 @@ def chrome_text(img, text, cy, size, pal):
 def centred(d, text, cy, size, fill, spacing=0):
     f = font(size)
     box = d.textbbox((0, 0), text, font=f)
-    d.text(((W - (box[2] - box[0])) / 2 - box[0], cy), text, font=f, fill=fill)
+    x = (W - (box[2] - box[0])) / 2 - box[0]
+    d.text((x + 3, cy + 3), text, font=f, fill=(6, 2, 24),
+           stroke_width=5, stroke_fill=(6, 2, 24))
+    d.text((x, cy), text, font=f, fill=fill,
+           stroke_width=2, stroke_fill=(20, 8, 54))
 
 def gate(img, pal, cx=430, cy=560, r=300):
     glow(img, cx, cy, r * 1.05, pal["neb2"], 80)
@@ -310,13 +314,26 @@ def background(scene, pal):
         glow(img, 360 + ox, 470 + oy, 330, pal["neb3"], 90)
         d = ImageDraw.Draw(img, "RGBA")
         cx, cy, r = 360 + ox, 470 + oy, 215
-        for i in range(16):
-            yy = cy - r + i * (2 * r / 15)
+        # shaded sphere: soft airbrushed bands, lit from upper left,
+        # dark terminator lower right, bright rim -- not flat stripes
+        for i in range(90):
+            yy = cy - r + i * (2 * r / 89)
             half = math.sqrt(max(0, r * r - (yy - cy) ** 2))
-            c = lerp(pal["neb3"], pal["pink"], i / 15) if i % 2 else \
-                lerp(pal["accent"], pal["gold"], i / 15)
-            d.line([(cx - half, yy), (cx + half, yy)], fill=c + (255,), width=int(2 * r / 15) + 2)
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255), width=3)
+            band = 0.5 + 0.5 * math.sin(i / 89 * math.pi * 7)
+            base = lerp(pal["neb3"], pal["pink"], band * 0.75)
+            base = lerp(base, pal["accent"], max(0.0, 0.55 - i / 89) * 0.8)
+            for seg in range(24):
+                x1 = cx - half + 2 * half * seg / 24
+                x2 = cx - half + 2 * half * (seg + 1) / 24
+                lit = 1.0 - 0.62 * max(0.0, (seg / 24 - 0.35)) \
+                    - 0.30 * max(0.0, i / 89 - 0.55)
+                c = tuple(max(0, min(255, int(v * lit))) for v in base)
+                d.line([(x1, yy), (x2 + 1, yy)], fill=c + (255,),
+                       width=int(2 * r / 89) + 2)
+        d.arc([cx - r, cy - r, cx + r, cy + r], 95, 285,
+              fill=(255, 255, 255, 255), width=5)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                  outline=(255, 220, 160, 200), width=2)
         for rr, col in [(330, pal["gold"]), (385, pal["accent"]), (440, pal["pink"])]:
             d.arc([cx - rr, cy - rr * 0.30, cx + rr, cy + rr * 0.30], 0, 360,
                   fill=col + (255,), width=9)
@@ -346,9 +363,9 @@ def scene_frame(scene, p, t, pal, bgs):
     cs = pal["char"]
     if scene == 0:
         aurora(img, pal, t, 250)
-        gate(img, pal, cx=420, cy=540, r=285)
+        gate(img, pal, cx=385, cy=540, r=285)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1030)
-        traveller(img, pal, 268, 1210, int(640 * cs), t)
+        traveller(img, pal, 310, 1210, int(640 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 52, 1280, 0.85)
         crystal_cluster(d, pal, 672, 1280, 0.7, flip=-1)
@@ -379,7 +396,7 @@ def scene_frame(scene, p, t, pal, bgs):
         d.ellipse([-260, 1010, 980, 1560], fill=(24, 12, 66, 255),
                   outline=pal["accent"], width=5)
         d.arc([-260, 1010, 980, 1560], 180, 360, fill=pal["pink"] + (255,), width=8)
-        traveller(img, pal, 150, 1135, int(300 * cs), t)
+        traveller(img, pal, 185, 1155, int(430 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 640, 1280, 0.65, flip=-1)
         centred(d, "THE CRYSTAL COMET", 1195, 44, (255, 255, 255))
@@ -403,7 +420,7 @@ def scene_frame(scene, p, t, pal, bgs):
                         (cx + wx * s * 0.6, cy + 300 * s + bob)],
                        fill=pal["accent"] + (150,), width=int(7 * s))
         d.arc([150, 760, 560, 980], 15, 165, fill=pal["gold"] + (255,), width=7)
-        traveller(img, pal, 520, 1015, int(300 * cs), t)
+        traveller(img, pal, 500, 1085, int(440 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 60, 1280, 0.8)
         crystal_cluster(d, pal, 665, 1280, 0.65, flip=-1)
@@ -413,8 +430,8 @@ def scene_frame(scene, p, t, pal, bgs):
         glow(img, 470, 560, 300, pal["neb2"], 80)
         crescent(ImageDraw.Draw(img, "RGBA"), pal, 82, 320, 48)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1060)
-        deer(img, pal, 395, 1060, 540, t)
-        traveller(img, pal, 178, 1180, int(500 * cs), t)
+        deer(img, pal, 385, 1060, 455, t)
+        traveller(img, pal, 185, 1180, int(520 * cs), t)
         crystal_cluster(ImageDraw.Draw(img, "RGBA"), pal, 675, 1280, 0.6, flip=-1)
         centred(ImageDraw.Draw(img), "THE STAR GUARDIAN", 130, 46, (255, 255, 255))
     elif scene == 4:
@@ -460,11 +477,15 @@ def scene_frame(scene, p, t, pal, bgs):
     elif scene == 6:
         gate(img, pal, cx=360, cy=330, r=215)
         d = ImageDraw.Draw(img, "RGBA")
-        for i in range(9):  # stairs of light
+        for i in range(9):  # stairs of light, perspective treads
             y = 1180 - i * 82
             wdt = 560 - i * 42
-            d.rectangle([(W - wdt) / 2, y, (W + wdt) / 2, y + 26],
-                        fill=pal["gold"] + (255,) if i % 2 else pal["accent"] + (255,))
+            col = pal["gold"] if i % 2 else pal["accent"]
+            d.polygon([((W - wdt) / 2, y + 26), ((W + wdt) / 2, y + 26),
+                       ((W + wdt) / 2 - 34, y), ((W - wdt) / 2 + 34, y)],
+                      fill=col + (255,), outline=(255, 255, 255, 255))
+            d.line([((W - wdt) / 2 + 34, y), ((W + wdt) / 2 - 34, y)],
+                   fill=(255, 255, 255, 255), width=4)
         traveller(img, pal, 360, 965 - p * 110, int(480 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 58, 1280, 0.9)
@@ -472,15 +493,17 @@ def scene_frame(scene, p, t, pal, bgs):
         centred(ImageDraw.Draw(img), "THE STAIR OF LIGHT", 90, 44, (255, 255, 255))
     else:
         aurora(img, pal, t, 240)
-        gate(img, pal, cx=360, cy=560, r=300)
+        gate(img, pal, cx=360, cy=545, r=305)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1050)
-        deer(img, pal, 505, 1045, 260, t)
-        traveller(img, pal, 285, 1140, int(600 * cs), t)
+        deer(img, pal, 520, 1045, 235, t)
+        traveller(img, pal, 320, 1150, int(650 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 52, 1280, 0.8)
         crystal_cluster(d, pal, 672, 1280, 0.65, flip=-1)
-        chrome_text(img, "ASTRAL AGE", 120, 82, pal)
-        centred(ImageDraw.Draw(img), "E P I S O D E   O N E", 1165, 40, pal["gold"])
+        chrome_text(img, "ASTRAL AGE", 105, 82, pal)
+        centred(ImageDraw.Draw(img), "ONE MINUTE OF STAR MAGIC", 205, 30,
+                (255, 255, 255))
+        centred(ImageDraw.Draw(img), "E P I S O D E   O N E", 1185, 38, pal["gold"])
     return vignette(img)
 
 def frame_at(t, pal, bgs):
