@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Astral Age - original 80s New Age space-magic pilot, drawn frame by frame.
 
-Usage: python3 make_video.py [A|B] [output.mp4]
+Usage: python3 make_video.py [A|B|C|D|E|F] [output.mp4]
 Variant A: indigo / magenta / cyan.  Variant B: teal / gold / deep purple,
-larger lead character.  Everything (art + synth pad) is generated here.
+larger lead character.  Variant C: deep indigo, hot magenta, electric cyan
+and gold, the shipped cut.  D/E/F are palette studies of the same cut.
+Everything (art + synth pad) is generated here.  Eight shots of 7.5 seconds
+make the one minute the title promises.
 """
 import math, os, random, subprocess, sys, wave
 from array import array
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-W, H, FPS, DUR = 720, 1280, 12, 40
+W, H, FPS, DUR = 720, 1280, 12, 60
+SCENE = DUR / 8
 PALETTES = {
     "A": dict(sky1=(10, 6, 48), sky2=(58, 10, 92), neb1=(255, 43, 214),
               neb2=(0, 229, 255), neb3=(124, 58, 237), gold=(255, 205, 84),
@@ -19,6 +23,22 @@ PALETTES = {
               neb2=(255, 190, 60), neb3=(112, 40, 180), gold=(255, 214, 110),
               cloak=(13, 110, 110), cloak2=(88, 28, 135), accent=(255, 214, 110),
               pink=(64, 224, 208), ground=(4, 26, 34), char=1.28),
+    "C": dict(sky1=(8, 4, 42), sky2=(66, 12, 104), neb1=(255, 43, 214),
+              neb2=(0, 229, 255), neb3=(139, 92, 246), gold=(255, 205, 84),
+              cloak=(88, 28, 160), cloak2=(10, 160, 150), accent=(0, 229, 255),
+              pink=(255, 92, 168), ground=(14, 6, 40), char=1.14),
+    "D": dict(sky1=(16, 6, 54), sky2=(92, 20, 110), neb1=(255, 120, 200),
+              neb2=(120, 200, 255), neb3=(180, 120, 255), gold=(255, 220, 130),
+              cloak=(110, 50, 180), cloak2=(30, 170, 160), accent=(140, 220, 255),
+              pink=(255, 140, 190), ground=(22, 10, 52), char=1.14),
+    "E": dict(sky1=(4, 10, 44), sky2=(30, 16, 92), neb1=(0, 200, 255),
+              neb2=(255, 180, 60), neb3=(90, 60, 220), gold=(255, 200, 90),
+              cloak=(40, 40, 150), cloak2=(180, 90, 30), accent=(255, 190, 70),
+              pink=(255, 110, 90), ground=(8, 8, 38), char=1.22),
+    "F": dict(sky1=(12, 4, 36), sky2=(48, 8, 84), neb1=(255, 43, 160),
+              neb2=(60, 255, 200), neb3=(110, 50, 200), gold=(255, 215, 110),
+              cloak=(70, 24, 140), cloak2=(16, 140, 120), accent=(60, 255, 200),
+              pink=(255, 80, 150), ground=(12, 6, 34), char=1.02),
 }
 FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
@@ -351,7 +371,7 @@ def background(scene, pal):
     return img
 
 def scene_frame(scene, p, t, pal, bgs):
-    """p = progress 0..1 inside the 5-second scene."""
+    """p = progress 0..1 inside the 7.5-second scene."""
     bg = bgs[scene]
     zoom = 1.0 + 0.05 * p
     cw, ch = int(W / zoom), int(H / zoom)
@@ -373,36 +393,46 @@ def scene_frame(scene, p, t, pal, bgs):
         centred(ImageDraw.Draw(img), "ONE MINUTE OF STAR MAGIC",
                 196, 30, (255, 255, 255))
     elif scene == 1:
-        sx = 120 + p * 430
-        sy = 620 - p * 190 + math.sin(t * 2) * 14
-        glow(img, sx, sy, 190, pal["accent"], 110)
+        sx = 150 + p * 400
+        sy = 560 - p * 150 + math.sin(t * 2) * 14
+        glow(img, sx, sy, 220, pal["accent"], 120)
         d = ImageDraw.Draw(img, "RGBA")
-        for i in range(7):  # speed streaks
-            y = 300 + i * 130
-            d.line([(sx - 330, y), (sx - 90, y - 40)], fill=pal["pink"] + (170,), width=5)
-        # crystal ship: faceted diamond hull + sails
-        d.polygon([(sx + 190, sy), (sx + 30, sy - 95), (sx - 150, sy - 40),
-                   (sx - 60, sy + 85), (sx + 80, sy + 70)],
+        crescent(d, pal, 620, 210, 44)
+        for i in range(9):  # comet trail streaming behind the ship
+            y = sy - 70 + i * 22
+            d.line([(sx - 360, y + 120), (sx - 130, y)],
+                   fill=(pal["accent"] if i % 2 else pal["pink"]) + (215 - i * 18,),
+                   width=11 - i)
+        # crystal comet ship: long faceted prow, glass dome, twin sails
+        d.polygon([(sx + 240, sy + 6), (sx + 60, sy - 88), (sx - 170, sy - 52),
+                   (sx - 110, sy + 78), (sx + 90, sy + 66)],
                   fill=pal["accent"] + (255,), outline=(255, 255, 255))
-        d.polygon([(sx + 190, sy), (sx + 30, sy - 95), (sx + 10, sy + 10)],
-                  fill=(255, 255, 255, 225))
-        d.polygon([(sx - 20, sy - 80), (sx - 30, sy - 300), (sx + 95, sy - 95)],
-                  fill=pal["pink"] + (235,), outline=pal["gold"])
-        d.polygon([(sx - 70, sy + 60), (sx - 120, sy + 240), (sx + 30, sy + 75)],
-                  fill=pal["neb3"] + (235,), outline=pal["gold"])
-        d.ellipse([sx + 55, sy - 38, sx + 115, sy + 22], fill=pal["gold"] + (255,),
-                  outline=(255, 255, 255), width=4)
+        d.polygon([(sx + 240, sy + 6), (sx + 60, sy - 88), (sx + 20, sy + 16)],
+                  fill=(255, 255, 255, 230))
+        d.polygon([(sx - 170, sy - 52), (sx - 110, sy + 78), (sx + 20, sy + 16)],
+                  fill=pal["neb3"] + (235,))
+        d.pieslice([sx - 30, sy - 150, sx + 110, sy - 10], 180, 360,
+                   fill=(190, 240, 255, 235), outline=pal["gold"], width=5)
+        d.ellipse([sx + 22, sy - 112, sx + 58, sy - 76], fill=pal["pink"] + (255,))
+        d.polygon([(sx - 60, sy - 70), (sx - 84, sy - 300), (sx + 52, sy - 92)],
+                  fill=pal["pink"] + (240,), outline=pal["gold"])
+        d.polygon([(sx - 90, sy + 58), (sx - 150, sy + 250), (sx + 10, sy + 72)],
+                  fill=pal["neb3"] + (240,), outline=pal["gold"])
+        for px in (-90, -30, 30):  # lit portholes along the hull
+            d.ellipse([sx + px, sy + 18, sx + px + 26, sy + 44],
+                      fill=pal["gold"] + (255,), outline=(255, 255, 255), width=3)
         # planet horizon + lead watching from a crystal cliff
-        d.ellipse([-260, 1010, 980, 1560], fill=(24, 12, 66, 255),
+        d.ellipse([-260, 1040, 980, 1590], fill=(24, 12, 66, 255),
                   outline=pal["accent"], width=5)
-        d.arc([-260, 1010, 980, 1560], 180, 360, fill=pal["pink"] + (255,), width=8)
-        traveller(img, pal, 185, 1155, int(430 * cs), t)
+        d.arc([-260, 1040, 980, 1590], 180, 360, fill=pal["pink"] + (255,), width=8)
+        traveller(img, pal, 190, 1180, int(470 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
-        crystal_cluster(d, pal, 640, 1280, 0.65, flip=-1)
-        centred(d, "THE CRYSTAL COMET", 1195, 44, (255, 255, 255))
+        crystal_cluster(d, pal, 640, 1280, 0.8, flip=-1)
+        crystal_cluster(d, pal, 470, 1280, 0.5)
+        centred(d, "THE CRYSTAL COMET", 1200, 44, (255, 255, 255))
     elif scene == 2:
         # floating temple islands
-        for cx, cy, s in [(180, 900, 1.0), (520, 1010, 1.35), (610, 820, 0.7)]:
+        for cx, cy, s in [(165, 880, 1.05), (430, 1030, 1.25), (615, 800, 0.72)]:
             bob = math.sin(t * 1.6 + cx) * 10
             d.polygon([(cx - 130 * s, cy + bob), (cx + 130 * s, cy + bob),
                        (cx + 40 * s, cy + 130 * s + bob), (cx - 40 * s, cy + 130 * s + bob)],
@@ -419,8 +449,8 @@ def scene_frame(scene, p, t, pal, bgs):
                 d.line([(cx + wx * s, cy + 90 * s + bob),
                         (cx + wx * s * 0.6, cy + 300 * s + bob)],
                        fill=pal["accent"] + (150,), width=int(7 * s))
-        d.arc([150, 760, 560, 980], 15, 165, fill=pal["gold"] + (255,), width=7)
-        traveller(img, pal, 500, 1085, int(440 * cs), t)
+        d.arc([110, 740, 540, 980], 15, 165, fill=pal["gold"] + (255,), width=7)
+        traveller(img, pal, 565, 1120, int(430 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 60, 1280, 0.8)
         crystal_cluster(d, pal, 665, 1280, 0.65, flip=-1)
@@ -430,8 +460,8 @@ def scene_frame(scene, p, t, pal, bgs):
         glow(img, 470, 560, 300, pal["neb2"], 80)
         crescent(ImageDraw.Draw(img, "RGBA"), pal, 82, 320, 48)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1060)
-        deer(img, pal, 385, 1060, 455, t)
-        traveller(img, pal, 185, 1180, int(520 * cs), t)
+        deer(img, pal, 415, 1055, 430, t)
+        traveller(img, pal, 165, 1185, int(500 * cs), t)
         crystal_cluster(ImageDraw.Draw(img, "RGBA"), pal, 675, 1280, 0.6, flip=-1)
         centred(ImageDraw.Draw(img), "THE STAR GUARDIAN", 130, 46, (255, 255, 255))
     elif scene == 4:
@@ -472,10 +502,15 @@ def scene_frame(scene, p, t, pal, bgs):
             s = rng.uniform(12, 42)
             d.polygon([(x, y - s), (x + s * 0.5, y), (x, y + s), (x - s * 0.5, y)],
                       fill=[pal["accent"], pal["pink"], pal["gold"]][i % 3] + (235,))
-        traveller(img, pal, 360, 1240, int(500 * cs), t)
+        grid_horizon(d, pal, 1120)
+        traveller(img, pal, 360, 1225, int(545 * cs), t)
+        d = ImageDraw.Draw(img, "RGBA")
+        crystal_cluster(d, pal, 55, 1280, 0.85)
+        crystal_cluster(d, pal, 668, 1280, 0.85, flip=-1)
         centred(ImageDraw.Draw(img), "THE PORTAL STORM", 120, 48, (255, 255, 255))
     elif scene == 6:
-        gate(img, pal, cx=360, cy=330, r=215)
+        aurora(img, pal, t, 210)
+        gate(img, pal, cx=360, cy=360, r=245)
         d = ImageDraw.Draw(img, "RGBA")
         for i in range(9):  # stairs of light, perspective treads
             y = 1180 - i * 82
@@ -495,8 +530,8 @@ def scene_frame(scene, p, t, pal, bgs):
         aurora(img, pal, t, 240)
         gate(img, pal, cx=360, cy=545, r=305)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1050)
-        deer(img, pal, 520, 1045, 235, t)
-        traveller(img, pal, 320, 1150, int(650 * cs), t)
+        deer(img, pal, 500, 1045, 215, t)
+        traveller(img, pal, 310, 1150, int(650 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 52, 1280, 0.8)
         crystal_cluster(d, pal, 672, 1280, 0.65, flip=-1)
@@ -507,8 +542,8 @@ def scene_frame(scene, p, t, pal, bgs):
     return vignette(img)
 
 def frame_at(t, pal, bgs):
-    scene = min(7, int(t // 5))
-    p = (t - scene * 5) / 5
+    scene = min(7, int(t // SCENE))
+    p = (t - scene * SCENE) / SCENE
     img = scene_frame(scene, p, t, pal, bgs)
     if p > 0.92 and scene < 7:  # crossfade into next shot
         nxt = scene_frame(scene + 1, 0.0, t, pal, bgs)
@@ -523,7 +558,7 @@ def write_audio(path):
     samples = array("h")
     for n in range(sr * DUR):
         t = n / sr
-        chord = chords[int(t // 5) % 4]
+        chord = chords[int(t // SCENE) % 4]
         v = sum(math.sin(2 * math.pi * f * t) * 0.16 +
                 math.sin(2 * math.pi * f * 2 * t) * 0.05 for f in chord)
         step = int(t * 2) % 6
@@ -537,7 +572,7 @@ def write_audio(path):
         wf.writeframes(samples.tobytes())
 
 def main():
-    variant = (sys.argv[1] if len(sys.argv) > 1 else "A").upper()
+    variant = (sys.argv[1] if len(sys.argv) > 1 else "C").upper()
     out = sys.argv[2] if len(sys.argv) > 2 else "video.mp4"
     pal = PALETTES[variant]
     bgs = [background(s, pal) for s in range(8)]
