@@ -4,7 +4,8 @@
 Usage: python3 make_video.py [A|B|C|D|E|F] [output.mp4]
 Variant A: indigo / magenta / cyan.  Variant B: teal / gold / deep purple,
 larger lead character.  Variant C: deep indigo, hot magenta, electric cyan
-and gold, the shipped cut.  D/E/F are palette studies of the same cut.
+and gold.  D-L are palette studies; G is the shipped cut, with the
+guardian stag and stair gate kept fully in frame.
 Everything (art + synth pad) is generated here.  Eight shots of 7.5 seconds
 make the one minute the title promises.
 """
@@ -39,6 +40,31 @@ PALETTES = {
               neb2=(60, 255, 200), neb3=(110, 50, 200), gold=(255, 215, 110),
               cloak=(70, 24, 140), cloak2=(16, 140, 120), accent=(60, 255, 200),
               pink=(255, 80, 150), ground=(12, 6, 34), char=1.02),
+    # V5 studies: same improved staging, six colour/lead-size takes.
+    "G": dict(sky1=(6, 3, 40), sky2=(72, 10, 108), neb1=(255, 43, 214),
+              neb2=(0, 240, 255), neb3=(150, 90, 255), gold=(255, 210, 90),
+              cloak=(92, 30, 170), cloak2=(8, 175, 160), accent=(0, 240, 255),
+              pink=(255, 92, 175), ground=(12, 5, 38), char=1.02),
+    "H": dict(sky1=(4, 18, 46), sky2=(80, 14, 96), neb1=(255, 90, 200),
+              neb2=(80, 230, 255), neb3=(120, 70, 240), gold=(255, 220, 130),
+              cloak=(70, 40, 165), cloak2=(0, 150, 145), accent=(120, 235, 255),
+              pink=(255, 120, 185), ground=(8, 10, 40), char=0.96),
+    "I": dict(sky1=(14, 4, 44), sky2=(96, 22, 110), neb1=(255, 60, 170),
+              neb2=(60, 255, 215), neb3=(170, 100, 255), gold=(255, 205, 84),
+              cloak=(110, 36, 175), cloak2=(16, 165, 140), accent=(60, 255, 215),
+              pink=(255, 85, 160), ground=(18, 7, 44), char=1.08),
+    "J": dict(sky1=(2, 10, 42), sky2=(44, 20, 104), neb1=(0, 215, 255),
+              neb2=(255, 185, 70), neb3=(100, 80, 235), gold=(255, 205, 95),
+              cloak=(46, 52, 165), cloak2=(190, 95, 35), accent=(255, 200, 90),
+              pink=(255, 115, 95), ground=(6, 8, 38), char=1.0),
+    "K": dict(sky1=(10, 5, 52), sky2=(60, 8, 92), neb1=(255, 43, 214),
+              neb2=(0, 229, 255), neb3=(124, 58, 237), gold=(255, 225, 150),
+              cloak=(76, 29, 149), cloak2=(13, 165, 150), accent=(0, 229, 255),
+              pink=(255, 92, 168), ground=(14, 7, 42), char=0.92),
+    "L": dict(sky1=(8, 4, 38), sky2=(88, 16, 120), neb1=(255, 70, 220),
+              neb2=(40, 245, 235), neb3=(160, 80, 255), gold=(255, 215, 110),
+              cloak=(100, 28, 180), cloak2=(10, 180, 155), accent=(40, 245, 235),
+              pink=(255, 100, 190), ground=(13, 5, 40), char=1.12),
 }
 FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
@@ -383,9 +409,9 @@ def scene_frame(scene, p, t, pal, bgs):
     cs = pal["char"]
     if scene == 0:
         aurora(img, pal, t, 250)
-        gate(img, pal, cx=385, cy=540, r=285)
+        gate(img, pal, cx=410, cy=560, r=295)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1030)
-        traveller(img, pal, 310, 1210, int(640 * cs), t)
+        traveller(img, pal, 285, 1205, int(600 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 52, 1280, 0.85)
         crystal_cluster(d, pal, 672, 1280, 0.7, flip=-1)
@@ -450,18 +476,18 @@ def scene_frame(scene, p, t, pal, bgs):
                         (cx + wx * s * 0.6, cy + 300 * s + bob)],
                        fill=pal["accent"] + (150,), width=int(7 * s))
         d.arc([110, 740, 540, 980], 15, 165, fill=pal["gold"] + (255,), width=7)
-        traveller(img, pal, 565, 1120, int(430 * cs), t)
+        traveller(img, pal, 580, 1140, int(400 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 60, 1280, 0.8)
         crystal_cluster(d, pal, 665, 1280, 0.65, flip=-1)
-        centred(d, "TEMPLES OF THE RING", 150, 42, (255, 255, 255))
+        centred(d, "TEMPLES OF THE RING", 118, 42, (255, 255, 255))
     elif scene == 3:
         aurora(img, pal, t, 230)
         glow(img, 470, 560, 300, pal["neb2"], 80)
         crescent(ImageDraw.Draw(img, "RGBA"), pal, 82, 320, 48)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1060)
-        deer(img, pal, 415, 1055, 430, t)
-        traveller(img, pal, 165, 1185, int(500 * cs), t)
+        deer(img, pal, 425, 1065, 395, t)
+        traveller(img, pal, 150, 1185, int(475 * cs), t)
         crystal_cluster(ImageDraw.Draw(img, "RGBA"), pal, 675, 1280, 0.6, flip=-1)
         centred(ImageDraw.Draw(img), "THE STAR GUARDIAN", 130, 46, (255, 255, 255))
     elif scene == 4:
@@ -521,7 +547,7 @@ def scene_frame(scene, p, t, pal, bgs):
                       fill=col + (255,), outline=(255, 255, 255, 255))
             d.line([((W - wdt) / 2 + 34, y), ((W + wdt) / 2 - 34, y)],
                    fill=(255, 255, 255, 255), width=4)
-        traveller(img, pal, 360, 965 - p * 110, int(480 * cs), t)
+        traveller(img, pal, 360, 985 - p * 110, int(445 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 58, 1280, 0.9)
         crystal_cluster(d, pal, 665, 1280, 0.9, flip=-1)
@@ -530,8 +556,8 @@ def scene_frame(scene, p, t, pal, bgs):
         aurora(img, pal, t, 240)
         gate(img, pal, cx=360, cy=545, r=305)
         grid_horizon(ImageDraw.Draw(img, "RGBA"), pal, 1050)
-        deer(img, pal, 500, 1045, 215, t)
-        traveller(img, pal, 310, 1150, int(650 * cs), t)
+        deer(img, pal, 535, 1085, 255, t)
+        traveller(img, pal, 285, 1155, int(610 * cs), t)
         d = ImageDraw.Draw(img, "RGBA")
         crystal_cluster(d, pal, 52, 1280, 0.8)
         crystal_cluster(d, pal, 672, 1280, 0.65, flip=-1)
@@ -581,7 +607,7 @@ def main():
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", audio,
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
-           "-preset", "medium", "-c:a", "aac", "-b:a", "128k",
+           "-preset", "veryfast", "-c:a", "aac", "-b:a", "128k",
            "-shortest", out]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(FPS * DUR):
